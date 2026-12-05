@@ -1,0 +1,37 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject WhiteRoom.Client.Services.ViewNavigation ViewNavigation
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="/" aria-label="White Room home"><span class="brand-mark">W</span><span>WHITE ROOM<small>COGNITIVE STUDIO</small></span></a>
+        <div class="side-label">WORKSPACE</div>
+        <nav class="nav" aria-label="Main navigation">
+            <button class="nav-link @DashboardActive" @onclick='() => Navigate("dashboard")'><span>◫</span> Overview</button>
+            <button class="nav-link @ChallengeActive" @onclick='() => Navigate("challenge")'><span>◇</span> Challenge room</button>
+            <button class="nav-link @HistoryActive" @onclick='() => Navigate("history")'><span>◷</span> Session history</button>
+            <button class="nav-link @ConditioningActive" @onclick='() => Navigate("conditioning")'><span>＋</span> Conditioning</button>
+        </nav>
+        <div class="sidebar-bottom"><div class="side-label">YOUR PRACTICE</div><div class="streak-box"><span class="streak-icon">✳</span><div><strong>One step at a time</strong><small>Consistency beats intensity</small></div></div><button class="nav-link @SettingsActive" @onclick='() => Navigate("settings")'><span>⚙</span> Privacy & settings</button><div class="sidebar-foot">A quiet place to think.<br /><span>Progress is personal.</span></div></div>
+    </aside>
+    <main class="main-area">
+        <header class="topbar"><div class="breadcrumb">WHITE ROOM <span>/</span> <b>@CurrentLabel</b></div><div class="top-actions"><span class="local-pill"><i></i> PRIVATE SESSION</span><span class="avatar">W</span></div></header>
+        <div class="content-area">@Body</div>
+        <footer class="footer"><span>WHITE ROOM · A PERSONAL PRACTICE SPACE</span><span>Private by design · Take breaks when you need them</span></footer>
+    </main>
+</div>
+<div id="blazor-error-ui" data-nosnippet>An error occurred. <a href="." class="reload">Reload</a><span class="dismiss">×</span></div>
+
+@code {
+    private string _view = "dashboard";
+    private string CurrentLabel => _view switch { "challenge" => "CHALLENGE ROOM", "history" => "SESSION HISTORY", "conditioning" => "CONDITIONING", "settings" => "PRIVACY & SETTINGS", _ => "OVERVIEW" };
+    private string DashboardActive => _view == "dashboard" ? "active" : "";
+    private string ChallengeActive => _view == "challenge" ? "active" : "";
+    private string HistoryActive => _view == "history" ? "active" : "";
+    private string ConditioningActive => _view == "conditioning" ? "active" : "";
+    private string SettingsActive => _view == "settings" ? "active" : "";
+    protected override void OnInitialized() { ViewNavigation.Changed += OnViewChanged; _view = ViewNavigation.Current; }
+    private void OnViewChanged(string view) { _view = view; _ = InvokeAsync(StateHasChanged); }
+    private void Navigate(string view) => ViewNavigation.Go(view);
+    public void Dispose() => ViewNavigation.Changed -= OnViewChanged;
+}
