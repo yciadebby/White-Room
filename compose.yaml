@@ -1,0 +1,15 @@
+services:
+  database:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: white_room
+      POSTGRES_USER: white_room
+      POSTGRES_PASSWORD: white_room_local_dev
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - white-room-postgres:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+volumes:
+  white-room-postgres:
