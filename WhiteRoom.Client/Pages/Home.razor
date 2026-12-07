@@ -10,7 +10,7 @@
 @using WhiteRoom.Client.Models
 @using WhiteRoom.Client.Services
 
-<PageTitle>White Room — Cognitive Studio</PageTitle>
+<PageTitle>White Room — Practice</PageTitle>
 
 @if (!_loaded)
 {
@@ -18,91 +18,116 @@
 }
 else if (_activeView == "dashboard")
 {
-    <section class="welcome-row" aria-labelledby="dashboard-title" data-enter>
-        <div class="welcome-copy"><div class="eyebrow">Practice dashboard</div><h1 id="dashboard-title" class="welcome-title">@(string.IsNullOrWhiteSpace(_state.Profile) ? "Cognitive Practice Across Four Categories" : $"Welcome Back, {_state.Profile}.")</h1><p class="muted">Four categories and three session modes. Choose a practice set to begin.</p></div>
-        <button class="button button-dark" @onclick='() => Go("challenge")'>Start a Session <span aria-hidden="true">↗</span></button>
+    <section class="practice-sheet dashboard-sheet" aria-labelledby="dashboard-title">
+        <header class="sheet-heading">
+            <h1 id="dashboard-title">@(string.IsNullOrWhiteSpace(_state.Profile) ? "Choose a practice set" : $"Welcome back, {_state.Profile}.")</h1>
+            <p>Choose a category to set up a session. Practice is self-paced, and you can finish at any time.</p>
+        </header>
+        <div class="category-index" aria-label="Practice categories">
+            <button class="category-row" @onclick='() => ChooseCategory("Abstract")'><span class="category-number">01</span><span>Abstract reasoning</span><span class="category-action">Choose <span aria-hidden="true">↗</span></span></button>
+            <button class="category-row" @onclick='() => ChooseCategory("Logic")'><span class="category-number">02</span><span>Logic</span><span class="category-action">Choose <span aria-hidden="true">↗</span></span></button>
+            <button class="category-row" @onclick='() => ChooseCategory("Psychology")'><span class="category-number">03</span><span>Applied psychology</span><span class="category-action">Choose <span aria-hidden="true">↗</span></span></button>
+            <button class="category-row" @onclick='() => ChooseCategory("Spatial")'><span class="category-number">04</span><span>Spatial reasoning</span><span class="category-action">Choose <span aria-hidden="true">↗</span></span></button>
+        </div>
+        <div class="practice-sheet-footer">
+            <p class="suggested-line"><span>Suggested focus</span><strong>@SuggestedFocus()</strong><small>@(_state.Sessions.Count == 0 ? "Start anywhere. You can try every category." : "Based on your recent sessions.")</small></p>
+            <button class="button button-dark" @onclick='() => Go("challenge")'>Set up a session</button>
+        </div>
     </section>
-    <div class="metric-grid">
-        <article class="metric-card metric-card-featured"><div class="metric-label">Practice score</div><div class="metric-value">@if (_state.Sessions.Count == 0) { <span aria-label="No score yet">—</span> } else { @AverageScore()<small>/ 100</small> }</div><div class="metric-foot">@(_state.Sessions.Count == 0 ? "Your score appears after a session" : "Average across your recent sessions")</div></article>
-        <article class="metric-card"><div class="metric-label">Sessions completed</div><div class="metric-value">@_state.Sessions.Count</div><div class="metric-foot">Sessions saved in this profile</div></article>
-        <article class="metric-card"><div class="metric-label">Practice tier</div><div class="metric-value">@(_account?.CurrentTier ?? _level)<small>/ 10</small></div><div class="metric-foot">Based on recent session scores</div></article>
-        <article class="metric-card"><div class="metric-label">Current streak</div><div class="metric-value">@Streak()<small> days</small></div><div class="metric-foot">Consecutive days with practice</div></article>
-        <article class="metric-card"><div class="metric-label">Composure check-ins</div><div class="metric-value">@_state.Sessions.Count(x => !string.IsNullOrWhiteSpace(x.Composure))</div><div class="metric-foot">Self-reported after a session</div></article>
-    </div>
-    <div class="content-grid">
-        <article class="panel trajectory-panel"><div class="panel-heading"><div><div class="eyebrow">Scores over time</div><h2>Session Trajectory</h2></div><span class="subtle-tag">Last 8 sessions</span></div>
-            <div class="chart-wrap"><svg viewBox="0 0 700 210" role="img" aria-label="Practice score trend"><line x1="24" y1="166" x2="676" y2="166" stroke="#e2e8f0"/><line x1="24" y1="108" x2="676" y2="108" stroke="#f1f5f9"/><line x1="24" y1="50" x2="676" y2="50" stroke="#f1f5f9"/>
-                @if (_chartPoints.Count > 0)
-                {
-                    <polyline points="@_chartPolyline" fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-                    @foreach (var point in _chartPoints)
-                    {
-                        var xy = point.Split(','); <circle cx="@xy[0]" cy="@xy[1]" r="4" fill="#fff" stroke="#10b981" stroke-width="2" />
-                    }
-                }
-                else { @((MarkupString)"<text x=\"350\" y=\"100\" text-anchor=\"middle\" fill=\"#94a3b8\" font-size=\"12\">Your score trend will appear after your first session.</text>") }
-                @((MarkupString)"<text x=\"4\" y=\"170\" fill=\"#94a3b8\" font-size=\"9\">0</text>")
-                @((MarkupString)"<text x=\"0\" y=\"54\" fill=\"#94a3b8\" font-size=\"9\">100</text>")
-            </svg></div><div class="chart-legend"><span><i class="legend-line"></i> Practice score</span><span class="muted">Not a clinical assessment.</span></div>
-        </article>
-        <article class="panel protocol-panel"><div class="panel-heading"><div><div class="eyebrow">A place to start</div><h2>Suggested Focus</h2></div><span class="protocol-mark" aria-hidden="true">✳</span></div><p class="muted">@(_state.Sessions.Count == 0 ? "Begin with a short session to see how each category feels." : "Your least-practiced category is a useful place to begin.")</p><div class="protocol-focus"><span class="focus-label">Next category</span><strong>@SuggestedFocus()</strong><span class="focus-note">Based on your recent sessions</span></div><button class="button button-outline full" @onclick='() => Go("challenge")'>Choose a Session <span aria-hidden="true">→</span></button></article>
-    </div>
-    <article class="panel radar-panel"><div class="panel-heading"><div><div class="eyebrow">Accuracy by category</div><h2>Practice Profile</h2></div><span class="subtle-tag">Recent answers</span></div><div class="radar-wrap"><svg viewBox="0 0 360 260" role="img" aria-label="Average accuracy by practice category"><polygon points="180,35 300,130 180,225 60,130" fill="none" stroke="#e2e8e0"/><polygon points="180,67 260,130 180,193 100,130" fill="none" stroke="#edf0eb"/><line x1="180" y1="35" x2="180" y2="225" stroke="#edf0eb"/><line x1="60" y1="130" x2="300" y2="130" stroke="#edf0eb"/><polygon points="@RadarPoints()" fill="var(--green-soft)" fill-opacity=".8" stroke="var(--green)" stroke-width="2"/><text x="180" y="20" text-anchor="middle">Abstract</text><text x="320" y="134" text-anchor="start">Logic</text><text x="180" y="250" text-anchor="middle">Psychology</text><text x="39" y="134" text-anchor="end">Spatial</text></svg></div><p class="muted">Categories without sessions stay at the center until you try them.</p></article>
-    <div class="section-heading"><div><div class="eyebrow">Your latest practice</div><h2>Recent Sessions</h2></div><button class="text-button" @onclick='() => Go("history")'>Open Session History <span aria-hidden="true">→</span></button></div>
-    <div class="panel table-panel">@SessionTable(_state.Sessions.Take(4))</div>
+    <section class="dashboard-record" aria-labelledby="record-title">
+        <div class="section-heading"><h2 id="record-title">Your practice record</h2><button class="text-button" @onclick='() => Go("history")'>Open session history</button></div>
+        @if (_state.Sessions.Count == 0)
+        {
+            <p class="empty-state">Scores, category patterns, and recent sessions will appear here after you practice.</p>
+        }
+        else
+        {
+            <dl class="stat-ledger">
+                <div><dt>Average practice score</dt><dd>@AverageScore()<span>/ 100</span></dd></div>
+                <div><dt>Sessions completed</dt><dd>@_state.Sessions.Count</dd></div>
+                <div><dt>Practice tier</dt><dd>@(_account?.CurrentTier ?? _level)<span>/ 10</span></dd></div>
+                <div><dt>Current streak</dt><dd>@Streak()<span> days</span></dd></div>
+                <div><dt>Composure check-ins</dt><dd>@_state.Sessions.Count(x => !string.IsNullOrWhiteSpace(x.Composure))</dd></div>
+            </dl>
+            <div class="content-grid">
+                <article class="record-section trajectory-panel">
+                    <h3>Session scores</h3>
+                    <div class="chart-wrap"><svg viewBox="0 0 700 210" role="img" aria-label="Practice score trend for your recent sessions"><line x1="24" y1="166" x2="676" y2="166"/><line x1="24" y1="108" x2="676" y2="108"/><line x1="24" y1="50" x2="676" y2="50"/>
+                        @if (_chartPoints.Count > 0)
+                        {
+                            <polyline points="@_chartPolyline" />
+                            @foreach (var point in _chartPoints)
+                            {
+                                var xy = point.Split(','); <circle cx="@xy[0]" cy="@xy[1]" r="4" />
+                            }
+                        }
+                        <text x="4" y="170">0</text><text x="0" y="54">100</text>
+                    </svg></div>
+                    <p class="chart-note">Scores describe this practice set. They are not a clinical assessment.</p>
+                </article>
+                <article class="record-section radar-panel">
+                    <h3>Accuracy by category</h3>
+                    <div class="radar-wrap"><svg viewBox="0 0 360 260" role="img" aria-label="Average accuracy by practice category"><polygon points="180,35 300,130 180,225 60,130" class="radar-grid"/><polygon points="180,67 260,130 180,193 100,130" class="radar-grid"/><line x1="180" y1="35" x2="180" y2="225" class="radar-grid"/><line x1="60" y1="130" x2="300" y2="130" class="radar-grid"/><polygon points="@RadarPoints()" class="radar-value"/><text x="180" y="20" text-anchor="middle">Abstract</text><text x="320" y="134" text-anchor="start">Logic</text><text x="180" y="250" text-anchor="middle">Psychology</text><text x="39" y="134" text-anchor="end">Spatial</text></svg></div>
+                    <p class="chart-note">Categories without sessions stay at the center.</p>
+                </article>
+            </div>
+        }
+        <div class="section-heading recent-heading"><h2>Recent sessions</h2></div>
+        <div class="table-panel">@SessionTable(_state.Sessions.Take(4))</div>
+    </section>
 }
 else if (_activeView == "challenge")
 {
-    <div class="page-heading"><div class="eyebrow">Practice sessions</div><h1>Challenge Room</h1><p class="muted">Choose a category and a pace. You can finish a session at any time.</p></div>
+    <div class="page-heading"><h1>Build a practice session</h1><p class="muted">Choose a category and pace. You can finish at any time.</p></div>
     <div class="challenge-layout">
         <div class="panel challenge-panel">
-            <div class="challenge-top"><div><div class="eyebrow">Reasoning practice</div><h2>@ChallengeTitle()</h2></div><span class="difficulty-tag">Level @_level</span></div>
-            <div class="challenge-controls"><label>Category<select @bind="_category" @bind:after="UpdateLevel" disabled="@_active"><option value="Abstract">Abstract reasoning</option><option value="Logic">Logic</option><option value="Psychology">Applied psychology</option><option value="Spatial">Spatial reasoning</option></select></label><label>Session mode<select @bind="_mode" disabled="@_active"><option>Practice</option><option>Timed</option><option>Simulation</option></select></label></div>
-            @if (!_active) { <label class="camera-consent"><input type="checkbox" @bind="_cameraConsent" /> Allow an optional local camera preview during this session</label> }
+            <div class="challenge-top"><h2>@ChallengeTitle()</h2><span class="difficulty-tag">Level @_level</span></div>
+            <div class="challenge-controls"><label>Category<select @bind="_category" @bind:after="UpdateLevel" disabled="@_active"><option value="Abstract">Abstract reasoning</option><option value="Logic">Logic</option><option value="Psychology">Applied psychology</option><option value="Spatial">Spatial reasoning</option></select></label><label>Session mode<select @bind="_mode" disabled="@_active"><option value="Practice">Practice</option><option value="Timed">Timed</option><option value="Simulation">Simulation (no hints)</option></select><small>Simulation shows feedback after the session.</small></label></div>
+            @if (!_active) { <label class="camera-consent"><input type="checkbox" @bind="_cameraConsent" /> Allow a local camera preview during this session</label> }
             <div class="timer-row" aria-live="polite"><span>@(_active ? $"Question {_questionIndex + 1} of {_questions.Count}" : _sessionSaved ? "Session complete" : "Ready when you are")</span><span class="timer @(_active && _secondsLeft.HasValue ? "running" : "")">@TimerText()</span></div>
             <div class="question-card">
                 @if (_active && _questions.Count > 0)
                 {
                     var question = _questions[_questionIndex];
                     <div class="question-kicker">@_category · Question @($"{_questionIndex + 1:00}")</div><div class="question-prompt">@question.Prompt</div>
-                    <div class="options">@for (var i = 0; i < question.Options.Length; i++) { var optionIndex = i; var css = _answeredQuestion && _mode != "Simulation" ? (optionIndex == question.Answer ? "selected-correct" : optionIndex == _selectedAnswer ? "selected-wrong" : "") : ""; <button class="option-button @css" @onclick="() => Answer(optionIndex)" disabled="@_answeredQuestion">@question.Options[optionIndex]</button> }</div>
-                    @if (_answeredQuestion) { <div class="feedback @(_mode == "Simulation" ? "" : _selectedAnswer == question.Answer ? "correct" : "incorrect")">@(_mode == "Simulation" ? "Response recorded. Feedback is held until the simulation ends." : (_selectedAnswer == question.Answer ? "Correct." : "Good attempt.") + " " + question.Explanation)</div><label class="self-report-label">Optional session check-in<select @bind="_selfReportedState" @bind:after="UpdateSelfReport"><option value="">Skip</option><option value="Neutral">Neutral</option><option value="Focused">Focused</option><option value="Stressed">Stressed</option><option value="Confused">Confused</option></select></label> }
+                    <div class="options">@for (var i = 0; i < question.Options.Length; i++) { var optionIndex = i; var css = _answeredQuestion && _mode != "Simulation" ? (optionIndex == question.Answer ? "selected-correct" : optionIndex == _selectedAnswer ? "selected-wrong" : "") : ""; <button class="option-button @css" @onclick="() => Answer(optionIndex)" aria-pressed="@(optionIndex == _selectedAnswer)" disabled="@_answeredQuestion"><span class="option-index" aria-hidden="true">@((char)('A' + optionIndex))</span><span>@question.Options[optionIndex]</span></button> }</div>
+                    @if (_answeredQuestion) { <div role="status" aria-live="polite" class="feedback @(_mode == "Simulation" ? "" : _selectedAnswer == question.Answer ? "correct" : "incorrect")">@(_mode == "Simulation" ? "Response recorded. Feedback is held until the simulation ends." : (_selectedAnswer == question.Answer ? "Correct." : "Good attempt.") + " " + question.Explanation)</div><label class="self-report-label">Optional session check-in<select @bind="_selfReportedState" @bind:after="UpdateSelfReport"><option value="">Skip</option><option value="Neutral">Neutral</option><option value="Focused">Focused</option><option value="Stressed">Stressed</option><option value="Confused">Confused</option></select></label> }
                 }
                 else if (_sessionSaved)
                 {
-                    <div class="question-kicker">Practice Complete</div><div class="question-prompt">You answered @_correct of @_answered questions correctly. Your practice score is @_lastScore/100.</div><div class="feedback">A score is a snapshot of this session, not a measure of your potential.</div>
+                    <h3 class="question-kicker">Practice complete</h3><div class="question-prompt">You answered @_correct of @_answered questions correctly. Your practice score is @_lastScore/100.</div><div class="feedback">A score is a snapshot of this session, not a measure of your potential.</div>
                     @if (_mode == "Simulation") { <div class="simulation-review"><h3>Simulation Review</h3>@foreach (var entry in _sessionEvents) { <article><strong>Question @entry.QuestionIndex · @(entry.IsCorrect ? "Correct" : "Review")</strong><p>@entry.QuestionPrompt</p><p>Your answer: @(entry.SelectedAnswer >= 0 && entry.SelectedAnswer < entry.Options.Length ? entry.Options[entry.SelectedAnswer] : "—") · Correct: @(entry.CorrectAnswer >= 0 && entry.CorrectAnswer < entry.Options.Length ? entry.Options[entry.CorrectAnswer] : "—")</p><small>@entry.Explanation</small></article> }</div> }
                 }
                 else
                 {
-                    <div class="question-kicker">Ready to Begin</div><div class="question-prompt">Choose a category and mode, then start when you feel ready.</div>
+                    <h3 class="question-kicker">Ready to begin</h3><div class="question-prompt">Choose a category and mode, then start when you feel ready.</div>
                 }
             </div>
             <div class="challenge-footer">
-                @if (!_active && !_sessionSaved) { <button class="button button-dark" @onclick="BeginSession">Begin Session <span aria-hidden="true">→</span></button> }
-                @if (_active && _answeredQuestion && _questionIndex < _questions.Count - 1) { <button class="button button-dark" @onclick="NextQuestion">Next Question <span aria-hidden="true">→</span></button> }
-                @if (_active && _answeredQuestion && _questionIndex == _questions.Count - 1) { <button class="button button-dark" @onclick="FinishSession">Save Session <span aria-hidden="true">→</span></button> }
+                @if (!_active && !_sessionSaved) { <button class="button button-dark" @onclick="BeginSession">Begin session</button> }
+                @if (_active && _answeredQuestion && _questionIndex < _questions.Count - 1) { <button class="button button-dark" @onclick="NextQuestion">Next question</button> }
+                @if (_active && _answeredQuestion && _questionIndex == _questions.Count - 1) { <button class="button button-dark" @onclick="FinishSession">Save session</button> }
                 @if (_active) { <button class="button button-outline" @onclick="FinishSession">Finish Session</button> }
                 @if (_sessionSaved) { <label class="composure-select">Optional composure check-in<select @bind="_composure" @bind:after="SaveComposure"><option value="">Skip</option><option value="1/5">1 · Not at all</option><option value="2/5">2</option><option value="3/5">3 · In between</option><option value="4/5">4</option><option value="5/5">5 · Very</option></select></label><button class="button button-outline" @onclick="ResetSession">New Session</button> }
             </div>
-            <video id="session-camera" autoplay muted playsinline class="session-camera @(_cameraOn && _activeView == "challenge" ? "" : "hidden")"></video>
+            <video id="session-camera" autoplay muted playsinline aria-label="Optional local camera preview" class="session-camera @(_cameraOn && _activeView == "challenge" ? "" : "hidden")"></video>
         </div>
-        <aside class="panel session-aside" aria-label="Current session summary"><div class="eyebrow">Session summary</div><h3>Progress So Far</h3><p class="muted">Results reflect this practice set only.</p><div class="aside-divider"></div><div class="aside-stat"><span>Your accuracy</span><strong>@(_answered == 0 ? "—" : $"{(int)Math.Round((double)_correct / _answered * 100)}%")</strong></div><div class="aside-stat"><span>Questions answered</span><strong>@_answered</strong></div><div class="aside-divider"></div><div class="privacy-note"><span aria-hidden="true">◉</span><p>Camera preview stays in this tab and is never uploaded.</p></div></aside>
+        <aside class="session-aside" aria-label="Current session summary"><h3>Progress so far</h3><p class="muted">Results reflect this practice set only.</p><div class="aside-stat"><span>Your accuracy</span><strong>@(_answered == 0 ? "—" : $"{(int)Math.Round((double)_correct / _answered * 100)}%")</strong></div><div class="aside-stat"><span>Questions answered</span><strong>@_answered</strong></div><p class="privacy-note">Camera preview stays in this tab and is never uploaded.</p></aside>
     </div>
 }
 else if (_activeView == "history")
 {
-    <div class="page-heading"><div class="eyebrow">Your practice record</div><h1>Session History</h1><p class="muted">Select a session to review its question timeline. Trends describe this practice set only.</p></div><div class="panel table-panel">@SessionTable(_state.Sessions)</div>
+    <div class="page-heading"><h1>Session history</h1><p class="muted">Select a session to review its question timeline. Trends describe this practice set only.</p></div><div class="table-panel">@SessionTable(_state.Sessions)</div>
     @if (_selectedSession is not null) { <article class="panel timeline-panel"><div class="panel-heading"><div><div class="eyebrow">Session Timeline</div><h2>@_selectedSession.Category · @_selectedSession.Date.ToString("MMM d, yyyy")</h2></div><button class="text-button" @onclick="() => _selectedSession = null">Close</button></div>@if (_selectedSession.Events.Count == 0) { <p class="muted">No question-level timeline is available for this session.</p> } else { <table class="data-table"><thead><tr><th scope="col">Elapsed</th><th scope="col">Question</th><th scope="col">Result</th><th scope="col">Time</th><th scope="col">Self-reported state</th></tr></thead><tbody>@foreach (var item in _selectedSession.Events) { <tr><td>@item.ElapsedSeconds sec</td><td>@item.QuestionIndex</td><td>@(item.IsCorrect ? "Correct" : "Review")</td><td>@item.TimeTakenSeconds sec</td><td>@(string.IsNullOrWhiteSpace(item.SelfReportedState) ? "—" : item.SelfReportedState)</td></tr> }</tbody></table> }</article> }
 }
 else if (_activeView == "conditioning")
 {
-    <div class="page-heading"><div class="eyebrow">Daily routines</div><h1>Conditioning Log</h1><p class="muted">Track routines that support your focus. Check-ins stay with your practice data.</p></div>
+    <div class="page-heading"><h1>Conditioning log</h1><p class="muted">Track routines that support your focus. Check-ins stay with your practice data.</p></div>
     <div class="conditioning-grid"><article class="panel habit-form"><div class="eyebrow">Today's check-in</div><h2>How Did You Care for Yourself?</h2><p class="muted">Logging is optional. Skip any field you don't want to answer.</p><div class="habit-fields"><label>Date<input type="date" value="@_habitDate" @onchange="UpdateHabitDate" /></label><div class="form-row"><label>Sleep (hours)<input type="number" min="0" max="24" step="0.5" value="@(_sleep?.ToString())" @onchange="UpdateSleep" /></label><label>Movement (minutes)<input type="number" min="0" max="1440" value="@(_activity?.ToString())" @onchange="UpdateActivity" /></label></div><label>Mindful pause (minutes)<input type="number" min="0" max="1440" value="@(_mindfulness?.ToString())" @onchange="UpdateMindfulness" /></label><label>Readiness today<select @bind="_readiness"><option value="">Prefer not to say</option><option>Low</option><option>Steady</option><option>Ready</option></select></label><button class="button button-dark" @onclick="SaveHabit" disabled="@_habitBusy">@(_habitBusy ? "Saving…" : "Save Check-In") <span aria-hidden="true">→</span></button><div class="form-success" role="status" aria-live="polite">@_habitMessage</div></div></article><article class="panel"><div class="panel-heading"><div><div class="eyebrow">Your routine</div><h2>Recent Check-Ins</h2></div></div>@HabitTable()</article></div>
 }
 else
 {
-    <div class="page-heading"><div class="eyebrow">Data & privacy</div><h1>Privacy & Settings</h1><p class="muted">Guest practice stays in this browser. Sign in to sync it with your account.</p></div>
+    <div class="page-heading"><h1>Privacy & settings</h1><p class="muted">Guest practice stays in this browser. Sign in to sync it with your account.</p></div>
     <div class="settings-grid">
         @if (_account is null)
         {
@@ -219,6 +244,7 @@ else
         _ = InvokeAsync(StateHasChanged);
     }
     private void Go(string view) => ViewNavigation.Go(view);
+    private void ChooseCategory(string category) { _category = category; UpdateLevel(); Go("challenge"); }
     private void SetAuthMode(string mode) { _authMode = mode; _authMessage = ""; }
     private bool ValidateEmail()
     {
@@ -373,9 +399,6 @@ else
         }
         catch (HttpRequestException) { _syncMessage = "Could not load the session timeline."; }
     }
-    private Task HandleSessionKey(PracticeSession session, KeyboardEventArgs args)
-        => args.Key is "Enter" or " " ? SelectSession(session) : Task.CompletedTask;
-
     private int Streak()
     {
         var dates = _state.Sessions.Select(s => s.Date).Distinct().OrderDescending().ToList();
@@ -500,6 +523,7 @@ else
     private async Task StopSessionCamera() { try { await JS.InvokeVoidAsync("whiteRoomCamera.stop", "session-camera"); } catch (JSException) { } _sessionCameraOn = false; }
     private async Task ClearData()
     {
+        if (!await JS.InvokeAsync<bool>("confirm", "Clear all practice sessions and conditioning check-ins? This cannot be undone.")) return;
         if (_cameraOn) await ToggleCamera();
         if (_sessionCameraOn) { await JS.InvokeVoidAsync("whiteRoomCamera.stop", "session-camera"); _sessionCameraOn = false; }
         if (_account is not null) { try { if (!await PracticeApi.ClearPracticeDataAsync()) _syncMessage = "The server could not clear account history."; } catch (HttpRequestException) { _syncMessage = "The server could not clear account history."; } }
@@ -511,17 +535,19 @@ else
         var items = sessions.ToList();
         if (items.Count == 0) { builder.AddMarkupContent(0, "<div class=\"empty-state\">No sessions yet. Your first practice is ready when you are.</div>"); return; }
         var seq = 0;
+        builder.OpenElement(seq++, "div"); builder.AddAttribute(seq++, "class", "table-scroll"); builder.AddAttribute(seq++, "role", "region"); builder.AddAttribute(seq++, "aria-label", "Session records. Scroll horizontally to see all columns."); builder.AddAttribute(seq++, "tabindex", "0");
         builder.OpenElement(seq++, "table"); builder.AddAttribute(seq++, "class", "data-table");
         builder.OpenElement(seq++, "thead"); builder.AddMarkupContent(seq++, "<tr><th scope='col'>Session</th><th scope='col'>Category</th><th scope='col'>Mode</th><th scope='col'>Accuracy</th><th scope='col'>Score</th><th scope='col'>Composure</th></tr>"); builder.CloseElement();
         builder.OpenElement(seq++, "tbody");
         void AddCell(string? text) { builder.OpenElement(seq++, "td"); builder.AddContent(seq++, text); builder.CloseElement(); }
         foreach (var s in items)
         {
-            builder.OpenElement(seq++, "tr"); builder.AddAttribute(seq++, "class", "table-row-clickable"); builder.AddAttribute(seq++, "role", "button"); builder.AddAttribute(seq++, "tabindex", "0"); builder.AddAttribute(seq++, "aria-label", $"Open {s.Category} session from {s.Date:MMM d, yyyy}"); builder.AddAttribute(seq++, "aria-expanded", _selectedSession?.Id == s.Id ? "true" : "false"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, () => SelectSession(s))); builder.AddAttribute(seq++, "onkeydown", EventCallback.Factory.Create<KeyboardEventArgs>(this, e => HandleSessionKey(s, e))); AddCell(s.Date.ToString("MMM d, yyyy")); AddCell(s.Category); AddCell(s.Mode); AddCell($"{s.Accuracy}%");
+            builder.OpenElement(seq++, "tr"); builder.AddAttribute(seq++, "class", "table-row-clickable");
+            builder.OpenElement(seq++, "td"); builder.OpenElement(seq++, "button"); builder.AddAttribute(seq++, "class", "session-open"); builder.AddAttribute(seq++, "aria-pressed", _selectedSession?.Id == s.Id ? "true" : "false"); builder.AddAttribute(seq++, "aria-label", $"Open {s.Category} session from {s.Date:MMM d, yyyy}"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, () => SelectSession(s))); builder.AddContent(seq++, s.Date.ToString("MMM d, yyyy")); builder.CloseElement(); builder.CloseElement(); AddCell(s.Category); AddCell(s.Mode); AddCell($"{s.Accuracy}%");
             builder.OpenElement(seq++, "td"); builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "score-pill"); builder.AddContent(seq++, s.Score); builder.CloseElement(); builder.CloseElement();
             AddCell(string.IsNullOrWhiteSpace(s.Composure) ? "—" : s.Composure); builder.CloseElement();
         }
-        builder.CloseElement(); builder.CloseElement();
+        builder.CloseElement(); builder.CloseElement(); builder.CloseElement();
     };
     private RenderFragment HabitTable() => builder =>
     {

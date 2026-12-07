@@ -6,10 +6,8 @@
     <a class="skip-link" href="#main-content">Skip to content</a>
     <aside class="sidebar" aria-label="White Room workspace">
         <a class="brand" href="/" aria-label="White Room home">
-            <span class="brand-mark" aria-hidden="true">W</span>
-            <span>White Room<small>Cognitive studio</small></span>
+            <span>White Room</span>
         </a>
-        <div class="side-label">Workspace</div>
         <nav class="nav" aria-label="Main navigation">
             <button class="nav-link @DashboardActive" aria-current="@CurrentPage("dashboard")" @onclick='() => Navigate("dashboard")'>
                 <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg>
@@ -32,16 +30,11 @@
                 <span>Privacy &amp; Settings</span>
             </button>
         </nav>
-        <div class="sidebar-bottom">
-            <div class="side-label">Your practice</div>
-            <div class="streak-box"><span class="streak-icon" aria-hidden="true">✳</span><div><strong>One step at a time</strong><small>Progress is personal</small></div></div>
-            <div class="sidebar-foot">A place to think, practice, and return when you’re ready.</div>
-        </div>
     </aside>
     <main id="main-content" class="main-area" tabindex="-1">
         <header class="topbar">
             <div class="breadcrumb"><span>White Room</span><span aria-hidden="true">/</span><b>@CurrentLabel</b></div>
-            <div class="top-actions"><span class="local-pill"><i aria-hidden="true"></i>Practice space</span><span class="avatar" aria-hidden="true">W</span></div>
+            <div class="top-actions"><span>Four reasoning categories</span></div>
         </header>
         <div class="content-area">@Body</div>
         <footer class="footer"><span>White Room · Cognitive practice</span><span>Take a break whenever you need one</span></footer>

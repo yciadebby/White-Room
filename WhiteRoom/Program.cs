@@ -16,6 +16,9 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();
 builder.Services.AddScoped<ViewNavigation>();
+builder.Services.AddScoped<AccountApiService>();
+builder.Services.AddScoped<PracticeApiService>();
+builder.Services.AddScoped<BrowserPracticeStorageService>();
 builder.Services.AddScoped(sp => new HttpClient
 {
     BaseAddress = new Uri(sp.GetRequiredService<NavigationManager>().BaseUri)
