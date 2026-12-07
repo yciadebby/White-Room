@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/.vs/
+.git/
+.taste-skill/
+.env
+.env.*
+**/appsettings.Development.json
