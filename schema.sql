@@ -89,3 +89,13 @@ CREATE TABLE IF NOT EXISTS holistic_logs (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (user_id, logged_on)
 );
+
+-- Browser-facing Supabase Data API roles receive no table access by default.
+-- The application uses its authenticated ASP.NET API and a server-only
+-- PostgreSQL connection; no anon/authenticated policies are needed for it.
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE password_reset_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE puzzles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE session_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE holistic_logs ENABLE ROW LEVEL SECURITY;

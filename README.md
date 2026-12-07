@@ -7,7 +7,10 @@ White Room is a C# Blazor WebAssembly training app on .NET 10. It pairs a browse
 Requires the .NET 10 SDK and Docker Compose.
 
 ```powershell
+Copy-Item .env.example .env
+# Edit .env and set a local-only password before starting PostgreSQL.
 docker compose up -d
+$env:ConnectionStrings__WhiteRoom = "Host=localhost;Port=5432;Database=white_room;Username=white_room;Password=$((Get-Content .env | Select-String '^WHITE_ROOM_DB_PASSWORD=').Line.Split('=', 2)[1])"
 dotnet run --project WhiteRoom
 ```
 
@@ -25,7 +28,13 @@ Open the HTTPS URL printed by ASP.NET Core. The PostgreSQL container loads `sche
 
 ## Configuration
 
-Development uses the local-only connection string in `WhiteRoom/appsettings.Development.json`. Production should set `ConnectionStrings__WhiteRoom` through a secret store. To enable production reset emails, configure `Mail__Host`, `Mail__Port`, `Mail__UserName`, `Mail__Password`, and `Mail__From` through environment secrets. Do not reuse the local development database password in production.
+The database password is not committed. Local Docker Compose reads `WHITE_ROOM_DB_PASSWORD` from `.env`; the host reads `ConnectionStrings__WhiteRoom` from its environment. Production should set `ConnectionStrings__WhiteRoom` and mail settings through a secret store. To enable reset emails, configure `Mail__Host`, `Mail__Port`, `Mail__UserName`, `Mail__Password`, and `Mail__From` through environment secrets. Do not reuse local credentials in production.
+
+## Supabase and deployment status
+
+The app is an ASP.NET Core hosted Blazor WebAssembly application. Deploy the `WhiteRoom` server to a .NET 10 host that supports HTTPS, and set `ConnectionStrings__WhiteRoom` there to the Supabase PostgreSQL connection string (use Supabase's server-side connection details). Apply `schema.sql` to that Supabase project before the first launch. The host serves the WASM assets and routes through the ASP.NET endpoint, so publish and deploy the host project rather than deploying `WhiteRoom.Client` as an independent static site.
+
+This repository does not contain a Supabase project URL, database credential, or live deployment URL, and no live Supabase project or deployment has been configured. Do not put a Supabase database password or `service_role` key in the browser bundle. This application uses its own ASP.NET cookie authentication and server-side SQL API; it does not use the Supabase `anon` key or Supabase Auth. The schema enables RLS with no public policies, denying table access through the browser-facing Data API. The server-side database role bypasses RLS, so user ownership is enforced by the ASP.NET API and its user-scoped queries; per-user Supabase JWT policies are not wired into this custom-cookie auth model.
 
 The account API uses same-origin secure cookies and rate limits account operations. Serve it over HTTPS. Do not expose the development PostgreSQL port or reset links publicly.
 

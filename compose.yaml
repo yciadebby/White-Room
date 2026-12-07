@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: white_room
       POSTGRES_USER: white_room
-      POSTGRES_PASSWORD: white_room_local_dev
+      POSTGRES_PASSWORD: ${WHITE_ROOM_DB_PASSWORD:?Set WHITE_ROOM_DB_PASSWORD in your local .env file}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
