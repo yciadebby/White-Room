@@ -2,12 +2,13 @@
 @implements IAsyncDisposable
 @implements IDisposable
 @inject IJSRuntime JS
-@inject HttpClient Http
 @inject NavigationManager Navigation
 @inject WhiteRoom.Client.Services.ViewNavigation ViewNavigation
-@using System.Text.Json
-@using System.Net.Http.Json
+@inject WhiteRoom.Client.Services.AccountApiService AccountApi
+@inject WhiteRoom.Client.Services.PracticeApiService PracticeApi
+@inject WhiteRoom.Client.Services.BrowserPracticeStorageService PracticeStorage
 @using WhiteRoom.Client.Models
+@using WhiteRoom.Client.Services
 
 <PageTitle>White Room — Cognitive Studio</PageTitle>
 
@@ -17,19 +18,19 @@
 }
 else if (_activeView == "dashboard")
 {
-    <div class="welcome-row">
-        <div><div class="eyebrow">YOUR COMMAND CENTER</div><h1 class="welcome-title">@(string.IsNullOrWhiteSpace(_state.Profile) ? "A Clear Mind Starts Here." : $"Welcome Back, {_state.Profile}.")</h1><p class="muted">Small, focused sessions add up. Choose a challenge and begin.</p></div>
-        <button class="button button-dark" @onclick='() => Go("challenge")'>Start a Session <span>↗</span></button>
-    </div>
+    <section class="welcome-row" aria-labelledby="dashboard-title" data-enter>
+        <div class="welcome-copy"><div class="eyebrow">Practice dashboard</div><h1 id="dashboard-title" class="welcome-title">@(string.IsNullOrWhiteSpace(_state.Profile) ? "Cognitive Practice Across Four Categories" : $"Welcome Back, {_state.Profile}.")</h1><p class="muted">Four categories and three session modes. Choose a practice set to begin.</p></div>
+        <button class="button button-dark" @onclick='() => Go("challenge")'>Start a Session <span aria-hidden="true">↗</span></button>
+    </section>
     <div class="metric-grid">
-        <article class="metric-card"><div class="metric-label">PRACTICE SCORE <span class="info">i</span></div><div class="metric-value">@AverageScore()<small>/ 100</small></div><div class="metric-foot"><span class="metric-dot"></span>@(_state.Sessions.Count == 0 ? "Complete a session to establish your baseline" : "A snapshot of your recent practice")</div></article>
-        <article class="metric-card"><div class="metric-label">SESSIONS COMPLETED</div><div class="metric-value">@_state.Sessions.Count</div><div class="metric-foot">Your practice, at your pace</div></article>
-        <article class="metric-card"><div class="metric-label">CURRENT TIER</div><div class="metric-value">@(_account?.CurrentTier ?? _level)<small>/ 10</small></div><div class="metric-foot">A simple practice progression</div></article>
-        <article class="metric-card"><div class="metric-label">CURRENT STREAK</div><div class="metric-value">@Streak()<small> days</small></div><div class="metric-foot">A little practice goes a long way</div></article>
-        <article class="metric-card"><div class="metric-label">COMPOSURE CHECK-INS</div><div class="metric-value">@_state.Sessions.Count(x => !string.IsNullOrWhiteSpace(x.Composure))</div><div class="metric-foot">Self-reported after a session</div></article>
+        <article class="metric-card metric-card-featured"><div class="metric-label">Practice score</div><div class="metric-value">@if (_state.Sessions.Count == 0) { <span aria-label="No score yet">—</span> } else { @AverageScore()<small>/ 100</small> }</div><div class="metric-foot">@(_state.Sessions.Count == 0 ? "Your score appears after a session" : "Average across your recent sessions")</div></article>
+        <article class="metric-card"><div class="metric-label">Sessions completed</div><div class="metric-value">@_state.Sessions.Count</div><div class="metric-foot">Sessions saved in this profile</div></article>
+        <article class="metric-card"><div class="metric-label">Practice tier</div><div class="metric-value">@(_account?.CurrentTier ?? _level)<small>/ 10</small></div><div class="metric-foot">Based on recent session scores</div></article>
+        <article class="metric-card"><div class="metric-label">Current streak</div><div class="metric-value">@Streak()<small> days</small></div><div class="metric-foot">Consecutive days with practice</div></article>
+        <article class="metric-card"><div class="metric-label">Composure check-ins</div><div class="metric-value">@_state.Sessions.Count(x => !string.IsNullOrWhiteSpace(x.Composure))</div><div class="metric-foot">Self-reported after a session</div></article>
     </div>
     <div class="content-grid">
-        <article class="panel trajectory-panel"><div class="panel-heading"><div><div class="eyebrow">PAST TO PRESENT</div><h2>Your Trajectory</h2></div><span class="subtle-tag">LAST 8 SESSIONS</span></div>
+        <article class="panel trajectory-panel"><div class="panel-heading"><div><div class="eyebrow">Scores over time</div><h2>Session Trajectory</h2></div><span class="subtle-tag">Last 8 sessions</span></div>
             <div class="chart-wrap"><svg viewBox="0 0 700 210" role="img" aria-label="Practice score trend"><line x1="24" y1="166" x2="676" y2="166" stroke="#e2e8f0"/><line x1="24" y1="108" x2="676" y2="108" stroke="#f1f5f9"/><line x1="24" y1="50" x2="676" y2="50" stroke="#f1f5f9"/>
                 @if (_chartPoints.Count > 0)
                 {
@@ -44,76 +45,76 @@ else if (_activeView == "dashboard")
                 @((MarkupString)"<text x=\"0\" y=\"54\" fill=\"#94a3b8\" font-size=\"9\">100</text>")
             </svg></div><div class="chart-legend"><span><i class="legend-line"></i> Practice score</span><span class="muted">Not a clinical assessment.</span></div>
         </article>
-        <article class="panel protocol-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR NEXT STEP</div><h2>Daily Protocol</h2></div><span class="protocol-mark">✳</span></div><p class="muted">@(_state.Sessions.Count == 0 ? "Complete a short session to find a challenge level that feels right today." : "Your recent practice suggests a short session in your least-practiced category.")</p><div class="protocol-focus"><span class="focus-label">SUGGESTED FOCUS</span><strong>@SuggestedFocus()</strong><span class="focus-note">Based on your recent practice</span></div><button class="button button-outline full" @onclick='() => Go("challenge")'>Enter Challenge Room <span>→</span></button></article>
+        <article class="panel protocol-panel"><div class="panel-heading"><div><div class="eyebrow">A place to start</div><h2>Suggested Focus</h2></div><span class="protocol-mark" aria-hidden="true">✳</span></div><p class="muted">@(_state.Sessions.Count == 0 ? "Begin with a short session to see how each category feels." : "Your least-practiced category is a useful place to begin.")</p><div class="protocol-focus"><span class="focus-label">Next category</span><strong>@SuggestedFocus()</strong><span class="focus-note">Based on your recent sessions</span></div><button class="button button-outline full" @onclick='() => Go("challenge")'>Choose a Session <span aria-hidden="true">→</span></button></article>
     </div>
-    <article class="panel radar-panel"><div class="panel-heading"><div><div class="eyebrow">CATEGORY SNAPSHOT</div><h2>Practice Profile</h2></div><span class="subtle-tag">RECENT ACCURACY</span></div><div class="radar-wrap"><svg viewBox="0 0 360 260" role="img" aria-label="Average accuracy by practice category"><polygon points="180,35 300,130 180,225 60,130" fill="none" stroke="#e2e8f0"/><polygon points="180,67 260,130 180,193 100,130" fill="none" stroke="#f1f5f9"/><line x1="180" y1="35" x2="180" y2="225" stroke="#f1f5f9"/><line x1="60" y1="130" x2="300" y2="130" stroke="#f1f5f9"/><polygon points="@RadarPoints()" fill="#10b981" fill-opacity=".12" stroke="#10b981" stroke-width="2"/><text x="180" y="20" text-anchor="middle">Abstract</text><text x="320" y="134" text-anchor="start">Logic</text><text x="180" y="250" text-anchor="middle">Psychology</text><text x="39" y="134" text-anchor="end">Spatial</text></svg></div><p class="muted">Based on your recent answers. Categories without sessions are shown at the center.</p></article>
-    <div class="section-heading"><div><div class="eyebrow">RECENT ACTIVITY</div><h2>Latest Sessions</h2></div><button class="text-button" @onclick='() => Go("history")'>View History →</button></div>
+    <article class="panel radar-panel"><div class="panel-heading"><div><div class="eyebrow">Accuracy by category</div><h2>Practice Profile</h2></div><span class="subtle-tag">Recent answers</span></div><div class="radar-wrap"><svg viewBox="0 0 360 260" role="img" aria-label="Average accuracy by practice category"><polygon points="180,35 300,130 180,225 60,130" fill="none" stroke="#e2e8e0"/><polygon points="180,67 260,130 180,193 100,130" fill="none" stroke="#edf0eb"/><line x1="180" y1="35" x2="180" y2="225" stroke="#edf0eb"/><line x1="60" y1="130" x2="300" y2="130" stroke="#edf0eb"/><polygon points="@RadarPoints()" fill="var(--green-soft)" fill-opacity=".8" stroke="var(--green)" stroke-width="2"/><text x="180" y="20" text-anchor="middle">Abstract</text><text x="320" y="134" text-anchor="start">Logic</text><text x="180" y="250" text-anchor="middle">Psychology</text><text x="39" y="134" text-anchor="end">Spatial</text></svg></div><p class="muted">Categories without sessions stay at the center until you try them.</p></article>
+    <div class="section-heading"><div><div class="eyebrow">Your latest practice</div><h2>Recent Sessions</h2></div><button class="text-button" @onclick='() => Go("history")'>Open Session History <span aria-hidden="true">→</span></button></div>
     <div class="panel table-panel">@SessionTable(_state.Sessions.Take(4))</div>
 }
 else if (_activeView == "challenge")
 {
-    <div class="page-heading"><div class="eyebrow">TRAINING & SIMULATION</div><h1>Challenge Room</h1><p class="muted">Take a moment. Read carefully. There is no penalty for thinking.</p></div>
+    <div class="page-heading"><div class="eyebrow">Practice sessions</div><h1>Challenge Room</h1><p class="muted">Choose a category and a pace. You can finish a session at any time.</p></div>
     <div class="challenge-layout">
         <div class="panel challenge-panel">
-            <div class="challenge-top"><div><div class="eyebrow">REASONING PRACTICE</div><h2>@ChallengeTitle()</h2></div><span class="difficulty-tag">LEVEL @_level</span></div>
+            <div class="challenge-top"><div><div class="eyebrow">Reasoning practice</div><h2>@ChallengeTitle()</h2></div><span class="difficulty-tag">Level @_level</span></div>
             <div class="challenge-controls"><label>Category<select @bind="_category" @bind:after="UpdateLevel" disabled="@_active"><option value="Abstract">Abstract reasoning</option><option value="Logic">Logic</option><option value="Psychology">Applied psychology</option><option value="Spatial">Spatial reasoning</option></select></label><label>Session mode<select @bind="_mode" disabled="@_active"><option>Practice</option><option>Timed</option><option>Simulation</option></select></label></div>
             @if (!_active) { <label class="camera-consent"><input type="checkbox" @bind="_cameraConsent" /> Allow an optional local camera preview during this session</label> }
-            <div class="timer-row"><span>@(_active ? $"QUESTION {_questionIndex + 1} OF {_questions.Count}" : _sessionSaved ? "SESSION COMPLETE" : "READY WHEN YOU ARE")</span><span class="timer @(_active && _secondsLeft.HasValue ? "running" : "")">@TimerText()</span></div>
+            <div class="timer-row" aria-live="polite"><span>@(_active ? $"Question {_questionIndex + 1} of {_questions.Count}" : _sessionSaved ? "Session complete" : "Ready when you are")</span><span class="timer @(_active && _secondsLeft.HasValue ? "running" : "")">@TimerText()</span></div>
             <div class="question-card">
                 @if (_active && _questions.Count > 0)
                 {
                     var question = _questions[_questionIndex];
-                    <div class="question-kicker">@_category.ToUpperInvariant() · @($"{_questionIndex + 1:00}")</div><div class="question-prompt">@question.Prompt</div>
+                    <div class="question-kicker">@_category · Question @($"{_questionIndex + 1:00}")</div><div class="question-prompt">@question.Prompt</div>
                     <div class="options">@for (var i = 0; i < question.Options.Length; i++) { var optionIndex = i; var css = _answeredQuestion && _mode != "Simulation" ? (optionIndex == question.Answer ? "selected-correct" : optionIndex == _selectedAnswer ? "selected-wrong" : "") : ""; <button class="option-button @css" @onclick="() => Answer(optionIndex)" disabled="@_answeredQuestion">@question.Options[optionIndex]</button> }</div>
                     @if (_answeredQuestion) { <div class="feedback @(_mode == "Simulation" ? "" : _selectedAnswer == question.Answer ? "correct" : "incorrect")">@(_mode == "Simulation" ? "Response recorded. Feedback is held until the simulation ends." : (_selectedAnswer == question.Answer ? "Correct." : "Good attempt.") + " " + question.Explanation)</div><label class="self-report-label">Optional session check-in<select @bind="_selfReportedState" @bind:after="UpdateSelfReport"><option value="">Skip</option><option value="Neutral">Neutral</option><option value="Focused">Focused</option><option value="Stressed">Stressed</option><option value="Confused">Confused</option></select></label> }
                 }
                 else if (_sessionSaved)
                 {
-                    <div class="question-kicker">PRACTICE COMPLETE</div><div class="question-prompt">You answered @_correct of @_answered questions correctly. Your practice score is @_lastScore/100.</div><div class="feedback">A score is a snapshot of this session, not a measure of your potential.</div>
+                    <div class="question-kicker">Practice Complete</div><div class="question-prompt">You answered @_correct of @_answered questions correctly. Your practice score is @_lastScore/100.</div><div class="feedback">A score is a snapshot of this session, not a measure of your potential.</div>
                     @if (_mode == "Simulation") { <div class="simulation-review"><h3>Simulation Review</h3>@foreach (var entry in _sessionEvents) { <article><strong>Question @entry.QuestionIndex · @(entry.IsCorrect ? "Correct" : "Review")</strong><p>@entry.QuestionPrompt</p><p>Your answer: @(entry.SelectedAnswer >= 0 && entry.SelectedAnswer < entry.Options.Length ? entry.Options[entry.SelectedAnswer] : "—") · Correct: @(entry.CorrectAnswer >= 0 && entry.CorrectAnswer < entry.Options.Length ? entry.Options[entry.CorrectAnswer] : "—")</p><small>@entry.Explanation</small></article> }</div> }
                 }
                 else
                 {
-                    <div class="question-kicker">READY TO BEGIN</div><div class="question-prompt">Choose a category and mode, then start when you feel ready.</div>
+                    <div class="question-kicker">Ready to Begin</div><div class="question-prompt">Choose a category and mode, then start when you feel ready.</div>
                 }
             </div>
             <div class="challenge-footer">
-                @if (!_active && !_sessionSaved) { <button class="button button-dark" @onclick="BeginSession">Begin Session <span>→</span></button> }
-                @if (_active && _answeredQuestion && _questionIndex < _questions.Count - 1) { <button class="button button-dark" @onclick="NextQuestion">Next Question <span>→</span></button> }
-                @if (_active && _answeredQuestion && _questionIndex == _questions.Count - 1) { <button class="button button-dark" @onclick="FinishSession">Save Session <span>→</span></button> }
+                @if (!_active && !_sessionSaved) { <button class="button button-dark" @onclick="BeginSession">Begin Session <span aria-hidden="true">→</span></button> }
+                @if (_active && _answeredQuestion && _questionIndex < _questions.Count - 1) { <button class="button button-dark" @onclick="NextQuestion">Next Question <span aria-hidden="true">→</span></button> }
+                @if (_active && _answeredQuestion && _questionIndex == _questions.Count - 1) { <button class="button button-dark" @onclick="FinishSession">Save Session <span aria-hidden="true">→</span></button> }
                 @if (_active) { <button class="button button-outline" @onclick="FinishSession">Finish Session</button> }
                 @if (_sessionSaved) { <label class="composure-select">Optional composure check-in<select @bind="_composure" @bind:after="SaveComposure"><option value="">Skip</option><option value="1/5">1 · Not at all</option><option value="2/5">2</option><option value="3/5">3 · In between</option><option value="4/5">4</option><option value="5/5">5 · Very</option></select></label><button class="button button-outline" @onclick="ResetSession">New Session</button> }
             </div>
             <video id="session-camera" autoplay muted playsinline class="session-camera @(_cameraOn && _activeView == "challenge" ? "" : "hidden")"></video>
         </div>
-        <aside class="panel session-aside"><div class="eyebrow">SESSION NOTES</div><h3>Stay Curious.</h3><p class="muted">This is a practice space, not an exam of your worth. You can pause or leave at any time.</p><div class="aside-divider"></div><div class="aside-stat"><span>YOUR ACCURACY</span><strong>@(_answered == 0 ? "—" : $"{(int)Math.Round((double)_correct / _answered * 100)}%")</strong></div><div class="aside-stat"><span>QUESTIONS ANSWERED</span><strong>@_answered</strong></div><div class="aside-divider"></div><div class="privacy-note"><span>◉</span><p>Camera features are off by default. Your answers stay in this browser.</p></div></aside>
+        <aside class="panel session-aside" aria-label="Current session summary"><div class="eyebrow">Session summary</div><h3>Progress So Far</h3><p class="muted">Results reflect this practice set only.</p><div class="aside-divider"></div><div class="aside-stat"><span>Your accuracy</span><strong>@(_answered == 0 ? "—" : $"{(int)Math.Round((double)_correct / _answered * 100)}%")</strong></div><div class="aside-stat"><span>Questions answered</span><strong>@_answered</strong></div><div class="aside-divider"></div><div class="privacy-note"><span aria-hidden="true">◉</span><p>Camera preview stays in this tab and is never uploaded.</p></div></aside>
     </div>
 }
 else if (_activeView == "history")
 {
-    <div class="page-heading"><div class="eyebrow">YOUR PERSONAL RECORD</div><h1>Session History</h1><p class="muted">Review how you approached each challenge. Trends are descriptive, not diagnostic.</p></div><div class="panel table-panel">@SessionTable(_state.Sessions)</div>
-    @if (_selectedSession is not null) { <article class="panel timeline-panel"><div class="panel-heading"><div><div class="eyebrow">SESSION TIMELINE</div><h2>@_selectedSession.Category · @_selectedSession.Date.ToString("MMM d, yyyy")</h2></div><button class="text-button" @onclick="() => _selectedSession = null">Close</button></div>@if (_selectedSession.Events.Count == 0) { <p class="muted">No question-level timeline is available for this session.</p> } else { <table class="data-table"><thead><tr><th>ELAPSED</th><th>QUESTION</th><th>RESULT</th><th>TIME</th><th>SELF-REPORTED STATE</th></tr></thead><tbody>@foreach (var item in _selectedSession.Events) { <tr><td>@item.ElapsedSeconds sec</td><td>@item.QuestionIndex</td><td>@(item.IsCorrect ? "Correct" : "Review")</td><td>@item.TimeTakenSeconds sec</td><td>@(string.IsNullOrWhiteSpace(item.SelfReportedState) ? "—" : item.SelfReportedState)</td></tr> }</tbody></table> }</article> }
+    <div class="page-heading"><div class="eyebrow">Your practice record</div><h1>Session History</h1><p class="muted">Select a session to review its question timeline. Trends describe this practice set only.</p></div><div class="panel table-panel">@SessionTable(_state.Sessions)</div>
+    @if (_selectedSession is not null) { <article class="panel timeline-panel"><div class="panel-heading"><div><div class="eyebrow">Session Timeline</div><h2>@_selectedSession.Category · @_selectedSession.Date.ToString("MMM d, yyyy")</h2></div><button class="text-button" @onclick="() => _selectedSession = null">Close</button></div>@if (_selectedSession.Events.Count == 0) { <p class="muted">No question-level timeline is available for this session.</p> } else { <table class="data-table"><thead><tr><th scope="col">Elapsed</th><th scope="col">Question</th><th scope="col">Result</th><th scope="col">Time</th><th scope="col">Self-reported state</th></tr></thead><tbody>@foreach (var item in _selectedSession.Events) { <tr><td>@item.ElapsedSeconds sec</td><td>@item.QuestionIndex</td><td>@(item.IsCorrect ? "Correct" : "Review")</td><td>@item.TimeTakenSeconds sec</td><td>@(string.IsNullOrWhiteSpace(item.SelfReportedState) ? "—" : item.SelfReportedState)</td></tr> }</tbody></table> }</article> }
 }
 else if (_activeView == "conditioning")
 {
-    <div class="page-heading"><div class="eyebrow">WHOLE PERSON, GENTLE PRACTICE</div><h1>Conditioning Log</h1><p class="muted">Track routines that support your focus. These entries are private to this browser.</p></div>
-    <div class="conditioning-grid"><article class="panel habit-form"><div class="eyebrow">TODAY'S CHECK-IN</div><h2>How Did You Care for Yourself?</h2><p class="muted">Logging is optional. Skip any field you don't want to answer.</p><div class="habit-fields"><label>Date<input type="date" value="@_habitDate" @onchange="UpdateHabitDate" /></label><div class="form-row"><label>Sleep (hours)<input type="number" min="0" max="24" step="0.5" value="@(_sleep?.ToString())" @onchange="UpdateSleep" /></label><label>Movement (minutes)<input type="number" min="0" max="1440" value="@(_activity?.ToString())" @onchange="UpdateActivity" /></label></div><label>Mindful pause (minutes)<input type="number" min="0" max="1440" value="@(_mindfulness?.ToString())" @onchange="UpdateMindfulness" /></label><label>Readiness today<select @bind="_readiness"><option value="">Prefer not to say</option><option>Low</option><option>Steady</option><option>Ready</option></select></label><button class="button button-dark" @onclick="SaveHabit">Save Check-In <span>→</span></button><div class="form-success">@_habitMessage</div></div></article><article class="panel"><div class="panel-heading"><div><div class="eyebrow">YOUR ROUTINE</div><h2>Recent Check-Ins</h2></div></div>@HabitTable()</article></div>
+    <div class="page-heading"><div class="eyebrow">Daily routines</div><h1>Conditioning Log</h1><p class="muted">Track routines that support your focus. Check-ins stay with your practice data.</p></div>
+    <div class="conditioning-grid"><article class="panel habit-form"><div class="eyebrow">Today's check-in</div><h2>How Did You Care for Yourself?</h2><p class="muted">Logging is optional. Skip any field you don't want to answer.</p><div class="habit-fields"><label>Date<input type="date" value="@_habitDate" @onchange="UpdateHabitDate" /></label><div class="form-row"><label>Sleep (hours)<input type="number" min="0" max="24" step="0.5" value="@(_sleep?.ToString())" @onchange="UpdateSleep" /></label><label>Movement (minutes)<input type="number" min="0" max="1440" value="@(_activity?.ToString())" @onchange="UpdateActivity" /></label></div><label>Mindful pause (minutes)<input type="number" min="0" max="1440" value="@(_mindfulness?.ToString())" @onchange="UpdateMindfulness" /></label><label>Readiness today<select @bind="_readiness"><option value="">Prefer not to say</option><option>Low</option><option>Steady</option><option>Ready</option></select></label><button class="button button-dark" @onclick="SaveHabit" disabled="@_habitBusy">@(_habitBusy ? "Saving…" : "Save Check-In") <span aria-hidden="true">→</span></button><div class="form-success" role="status" aria-live="polite">@_habitMessage</div></div></article><article class="panel"><div class="panel-heading"><div><div class="eyebrow">Your routine</div><h2>Recent Check-Ins</h2></div></div>@HabitTable()</article></div>
 }
 else
 {
-    <div class="page-heading"><div class="eyebrow">CONTROL YOUR DATA</div><h1>Privacy & Settings</h1><p class="muted">White Room stores your practice data locally in this browser.</p></div>
+    <div class="page-heading"><div class="eyebrow">Data & privacy</div><h1>Privacy & Settings</h1><p class="muted">Guest practice stays in this browser. Sign in to sync it with your account.</p></div>
     <div class="settings-grid">
         @if (_account is null)
         {
-            <article class="panel auth-panel"><div class="eyebrow">ACCOUNT & SYNC</div><h2>@(_authMode switch { "register" => "Create Your Account", "forgot" => "Reset Your Password", "reset" => "Choose a New Password", _ => "Sign In to Sync Your Practice" })</h2><p class="muted">Guest practice remains on this device. Sign in to keep history with your account.</p>
+            <article class="panel auth-panel"><div class="eyebrow">Account and sync</div><h2>@(_authMode switch { "register" => "Create Your Account", "forgot" => "Reset Your Password", "reset" => "Choose a New Password", _ => "Sign In to Sync Your Practice" })</h2><p class="muted">Guest practice remains on this device. Sign in to keep history with your account.</p>
                 @if (_authMode is "login" or "register") { <div class="auth-tabs"><button class="text-button @(_authMode == "login" ? "auth-tab-active" : "")" @onclick='() => SetAuthMode("login")'>Sign In</button><button class="text-button @(_authMode == "register" ? "auth-tab-active" : "")" @onclick='() => SetAuthMode("register")'>Create Account</button></div> }
                 @if (_authMode == "register")
                 {
-                    <div class="auth-fields"><label>Username<input autocomplete="username" maxlength="32" @bind="_authUsername" /></label><label>Email<input type="email" autocomplete="email" @bind="_authEmail" /></label><label>Password<input type="password" autocomplete="new-password" @bind="_authPassword" /><small>At least 12 characters, including a letter and a number.</small></label><button class="button button-dark" @onclick="Register">Create Account <span>→</span></button></div>
+                    <div class="auth-fields"><label>Username<input autocomplete="username" maxlength="32" @bind="_authUsername" /></label><label>Email<input type="email" autocomplete="email" @bind="_authEmail" /></label><label>Password<input type="password" autocomplete="new-password" @bind="_authPassword" /><small>At least 12 characters, including a letter and a number.</small></label><button class="button button-dark" @onclick="Register" disabled="@_authBusy">@(_authBusy ? "Creating Account…" : "Create Account") <span>→</span></button></div>
                 }
                 else if (_authMode == "forgot")
                 {
-                    <div class="auth-fields"><label>Email<input type="email" autocomplete="email" @bind="_authEmail" /></label><button class="button button-dark" @onclick="RequestPasswordReset">Send Reset Link <span>→</span></button><button class="text-button" @onclick='() => SetAuthMode("login")'>Back to Sign In</button></div>
+                    <div class="auth-fields"><label>Email<input type="email" autocomplete="email" @bind="_authEmail" /></label><button class="button button-dark" @onclick="RequestPasswordReset" disabled="@_authBusy">@(_authBusy ? "Sending…" : "Send Reset Link") <span>→</span></button><button class="text-button" @onclick='() => SetAuthMode("login")'>Back to Sign In</button></div>
                 }
                 else if (_authMode == "reset")
                 {
@@ -121,26 +122,26 @@ else
                 }
                 else
                 {
-                    <div class="auth-fields"><label>Email<input type="email" autocomplete="username" @bind="_authEmail" /></label><label>Password<input type="password" autocomplete="current-password" @bind="_authPassword" /></label><label class="remember-row"><input type="checkbox" @bind="_rememberMe" /> Keep me signed in on this device</label><button class="button button-dark" @onclick="Login">Sign In <span>→</span></button><button class="text-button" @onclick='() => SetAuthMode("forgot")'>Forgot Your Password?</button></div>
+                    <div class="auth-fields"><label>Email<input type="email" autocomplete="username" @bind="_authEmail" /></label><label>Password<input type="password" autocomplete="current-password" @bind="_authPassword" /></label><label class="remember-row"><input type="checkbox" @bind="_rememberMe" /> Keep me signed in on this device</label><button class="button button-dark" @onclick="Login" disabled="@_authBusy">@(_authBusy ? "Signing In…" : "Sign In") <span>→</span></button><button class="text-button" @onclick='() => SetAuthMode("forgot")'>Forgot Your Password?</button></div>
                 }
-                <div class="form-success">@_authMessage</div>
+                <div class="form-success" role="status" aria-live="polite">@_authMessage</div>
             </article>
         }
         else
         {
-            <article class="panel auth-panel"><div class="eyebrow">SIGNED IN</div><h2>@_account.DisplayName</h2><p class="muted">@_account.Email · Your practice history syncs to your account.</p><div class="button-row"><button class="button button-outline" @onclick="Logout">Sign Out</button><span class="form-success">@_syncMessage</span></div><hr class="panel-divider" /><h3>Change Password</h3><div class="auth-fields"><label>Current password<input type="password" autocomplete="current-password" @bind="_currentPassword" /></label><label>New password<input type="password" autocomplete="new-password" @bind="_newPassword" /></label><button class="button button-outline" @onclick="ChangePassword">Update Password</button><div class="form-success">@_passwordMessage</div></div></article>
+            <article class="panel auth-panel"><div class="eyebrow">Signed in</div><h2>@_account.DisplayName</h2><p class="muted">@_account.Email · Your practice history syncs to your account.</p><div class="button-row"><button class="button button-outline" @onclick="Logout">Sign Out</button><span class="form-success">@_syncMessage</span></div><hr class="panel-divider" /><h3>Change Password</h3><div class="auth-fields"><label>Current password<input type="password" autocomplete="current-password" @bind="_currentPassword" /></label><label>New password<input type="password" autocomplete="new-password" @bind="_newPassword" /></label><button class="button button-outline" @onclick="ChangePassword">Update Password</button><div class="form-success">@_passwordMessage</div></div></article>
         }
-        <article class="panel settings-card"><div class="settings-icon">◉</div><div><div class="eyebrow">CAMERA ACCESS</div><h2>Optional Camera Preview</h2><p class="muted">The prototype does not infer emotion or record video. Camera access is off unless you turn on the preview; frames stay in this tab and are not uploaded.</p><div class="button-row"><button class="button button-outline" @onclick="ToggleCamera">@(_cameraOn ? "Camera Preview Is On" : "Enable Camera Preview")</button>@if (_cameraOn) { <button class="text-button" @onclick="ToggleCamera">Turn Off</button> }</div><video id="camera-preview" autoplay muted playsinline class="camera-preview @(_cameraOn ? "" : "hidden")"></video><div class="form-success">@_cameraMessage</div></div></article>
-        <article class="panel settings-card"><div class="settings-icon">◎</div><div><div class="eyebrow">YOUR PROFILE</div><h2>Display Name</h2><p class="muted">Your name appears in your dashboard.</p><div class="button-row"><input class="profile-input" maxlength="32" placeholder="Your name" @bind="_profileInput" /><button class="button button-outline" @onclick="SaveProfile">Save Name</button></div></div></article>
-        <article class="panel settings-card"><div class="settings-icon">⌫</div><div><div class="eyebrow">PRACTICE DATA</div><h2>Clear Your Practice History</h2><p class="muted">This removes sessions and conditioning check-ins from this browser and your account if signed in.</p><button class="button button-danger" @onclick="ClearData">Clear Practice Data</button></div></article>
+        <article class="panel settings-card"><span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="2" /><path d="m8 7 1.5-2h5L16 7M12 11v4m-2-2h4" /></svg></span><div><div class="eyebrow">Camera access</div><h2>Optional Camera Preview</h2><p class="muted">Video stays in this tab. White Room does not record, upload, or analyze camera frames.</p><div class="button-row"><button class="button button-outline" @onclick="ToggleCamera">@(_cameraOn ? "Camera Preview Is On" : "Enable Camera Preview")</button>@if (_cameraOn) { <button class="text-button" @onclick="ToggleCamera">Turn Off</button> }</div><video id="camera-preview" autoplay muted playsinline class="camera-preview @(_cameraOn ? "" : "hidden")"></video><div class="form-success" role="status" aria-live="polite">@_cameraMessage</div></div></article>
+        <article class="panel settings-card"><span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2" /><path d="M5 20a7 7 0 0 1 14 0" /></svg></span><div><div class="eyebrow">Your profile</div><h2>Personalize Your Dashboard</h2><p class="muted">Your name appears in your dashboard.</p><div class="profile-edit"><label class="profile-name-label" for="profile-name">Display name</label><div class="button-row"><input id="profile-name" class="profile-input" maxlength="32" autocomplete="nickname" placeholder="Enter a display name" @bind="_profileInput" /><button class="button button-outline" @onclick="SaveProfile">Save Name</button></div></div></div></article>
+        <article class="panel settings-card"><span class="settings-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-.8 13H6.8L6 7m3.5 3v6m5-6v6" /></svg></span><div><div class="eyebrow">Practice data</div><h2>Clear Practice History</h2><p class="muted">Remove sessions and conditioning check-ins from this browser and, if signed in, your account.</p><button class="button button-danger" @onclick="ClearData">Clear Practice Data</button></div></article>
     </div>
 }
 
 @code {
-    private const string StorageKey = "white-room-v1";
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private PracticeState _state = new();
     private bool _loaded;
+    private bool _authBusy;
+    private bool _habitBusy;
     private string _activeView = "dashboard";
     private string _category = "Abstract";
     private string _mode = "Practice";
@@ -193,15 +194,14 @@ else
         if (!firstRender) return;
         try
         {
-            var json = await JS.InvokeAsync<string?>("whiteRoomStorage.load", StorageKey);
-            if (!string.IsNullOrWhiteSpace(json)) _state = JsonSerializer.Deserialize<PracticeState>(json, JsonOptions) ?? new();
+            _state = await PracticeStorage.LoadAsync();
         }
         catch (JSException) { _state = new(); }
         _profileInput = _state.Profile;
         ReadResetLink();
         try
         {
-            _account = await Http.GetFromJsonAsync<AccountResponse>("api/account/me");
+            _account = await AccountApi.GetCurrentAccountAsync();
             if (_account is not null) await LoadAccountData();
         }
         catch (HttpRequestException) { }
@@ -220,6 +220,21 @@ else
     }
     private void Go(string view) => ViewNavigation.Go(view);
     private void SetAuthMode(string mode) { _authMode = mode; _authMessage = ""; }
+    private bool ValidateEmail()
+    {
+        _authMessage = _authEmail.Contains('@') && _authEmail.Contains('.') ? "" : "Enter a valid email address.";
+        return string.IsNullOrEmpty(_authMessage);
+    }
+    private bool ValidateAccountInput(bool register = false)
+    {
+        if (!ValidateEmail()) return false;
+        if (string.IsNullOrWhiteSpace(_authPassword)) { _authMessage = "Enter your password."; return false; }
+        if (register && (string.IsNullOrWhiteSpace(_authUsername) || _authUsername.Trim().Length is < 3 or > 32))
+        { _authMessage = "Choose a username between 3 and 32 characters."; return false; }
+        if (register && (_authPassword.Length < 12 || !_authPassword.Any(char.IsLetter) || !_authPassword.Any(char.IsDigit)))
+        { _authMessage = "Use at least 12 characters, including a letter and a number."; return false; }
+        return true;
+    }
     private void ReadResetLink()
     {
         var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query.TrimStart('?');
@@ -235,47 +250,35 @@ else
     }
     private async Task LoadAccountData()
     {
-        _account = await Http.GetFromJsonAsync<AccountResponse>("api/account/me") ?? _account;
+        _account = await AccountApi.GetCurrentAccountAsync() ?? _account;
         _state.Profile = _account?.DisplayName ?? "";
         try
         {
-            _state.Sessions = await Http.GetFromJsonAsync<List<SessionPayload>>("api/data/sessions") is { } sessions
-                ? sessions.Select(ToSession).ToList() : [];
-            _state.Habits = await Http.GetFromJsonAsync<List<ConditioningPayload>>("api/data/conditioning") is { } habits
-                ? habits.Select(ToHabit).ToList() : [];
+            _state.Sessions = await PracticeApi.GetSessionsAsync();
+            _state.Habits = await PracticeApi.GetConditioningAsync();
             _profileInput = _state.Profile;
             await SaveState();
         }
         catch (HttpRequestException) { _syncMessage = "Your account is available, but the database could not be reached."; }
     }
-    private static PracticeSession ToSession(SessionPayload x) => new() { Id = x.Id, Date = x.Date, Category = x.Category, Mode = x.Mode, Accuracy = x.Accuracy, Score = x.Score, Composure = x.Composure, Answered = x.Answered, Correct = x.Correct, DurationSeconds = x.DurationSeconds, CameraPreviewEnabled = x.CameraPreviewEnabled, Events = x.Events.Select(e => new SessionEvent { QuestionIndex = e.QuestionIndex, IsCorrect = e.IsCorrect, SelectedAnswer = e.SelectedAnswer, CorrectAnswer = e.CorrectAnswer, ElapsedSeconds = e.ElapsedSeconds, QuestionPrompt = e.QuestionPrompt, Options = e.Options, Explanation = e.Explanation, TimeTakenSeconds = e.TimeTakenSeconds, SelfReportedState = e.SelfReportedState }).ToList() };
-    private static ConditioningEntry ToHabit(ConditioningPayload x) => new() { Date = x.Date, SleepHours = x.SleepHours, ActivityMinutes = x.ActivityMinutes, MindfulnessMinutes = x.MindfulnessMinutes, Readiness = x.Readiness };
-    private static SessionPayload ToPayload(PracticeSession s) => new(s.Id, s.Date, s.Category, s.Mode, s.Accuracy, s.Score, s.Composure, s.Answered, s.Correct, s.DurationSeconds, s.CameraPreviewEnabled, s.Events.Select(e => new SessionEventPayload(e.QuestionIndex, e.IsCorrect, e.SelectedAnswer, e.CorrectAnswer, e.ElapsedSeconds, e.QuestionPrompt, e.Options, e.Explanation, e.TimeTakenSeconds, e.SelfReportedState)).ToList());
-    private static ConditioningPayload ToPayload(ConditioningEntry h) => new(h.Date, h.SleepHours, h.ActivityMinutes, h.MindfulnessMinutes, h.Readiness);
-    private async Task<bool> PostAccountAsync<T>(string path, T data)
+    private async Task<bool> SendAccountRequestAsync(Func<Task<ApiCallResult>> sendRequest)
     {
+        if (_authBusy) return false;
+        _authBusy = true;
+        _authMessage = "Please wait…";
         try
         {
-            using var response = await Http.PostAsJsonAsync(path, data);
-            if (response.IsSuccessStatusCode) return true;
-            _authMessage = await ReadApiMessage(response);
-            return false;
+            var result = await sendRequest();
+            _authMessage = result.Message;
+            return result.Succeeded;
         }
         catch (HttpRequestException) { _authMessage = "The server is unavailable. Start the database and app, then try again."; return false; }
-    }
-    private static async Task<string> ReadApiMessage(HttpResponseMessage response)
-    {
-        try
-        {
-            using var json = await response.Content.ReadFromJsonAsync<JsonDocument>();
-            if (json is not null && json.RootElement.TryGetProperty("message", out var message)) return message.GetString() ?? "Request could not be completed.";
-            return response.StatusCode == System.Net.HttpStatusCode.Unauthorized ? "Email or password was not accepted." : "Request could not be completed.";
-        }
-        catch { return response.StatusCode == System.Net.HttpStatusCode.Unauthorized ? "Email or password was not accepted." : "Request could not be completed."; }
+        finally { _authBusy = false; }
     }
     private async Task Register()
     {
-        if (!await PostAccountAsync("api/account/register", new RegisterPayload(_authUsername, _authEmail, _authPassword))) return;
+        if (!ValidateAccountInput(register: true)) return;
+        if (!await SendAccountRequestAsync(() => AccountApi.RegisterAsync(new RegisterPayload(_authUsername, _authEmail, _authPassword)))) return;
         _account = new AccountResponse(_authUsername.Trim(), _authEmail.Trim(), _authUsername.Trim(), 1);
         _state.Profile = _account.DisplayName;
         await SaveProfileOnServer();
@@ -287,56 +290,64 @@ else
     }
     private async Task Login()
     {
-        if (!await PostAccountAsync("api/account/login", new LoginPayload(_authEmail, _authPassword, _rememberMe))) return;
-        _account = await Http.GetFromJsonAsync<AccountResponse>("api/account/me");
+        if (!ValidateAccountInput()) return;
+        if (!await SendAccountRequestAsync(() => AccountApi.LoginAsync(new LoginPayload(_authEmail, _authPassword, _rememberMe)))) return;
+        _account = await AccountApi.GetCurrentAccountAsync();
         if (_account is not null) await LoadAccountData();
         _authPassword = "";
         _authMessage = "Signed in.";
     }
     private async Task Logout()
     {
-        try { using var response = await Http.PostAsync("api/account/logout", null); } catch (HttpRequestException) { }
+        try { await AccountApi.LogoutAsync(); } catch (HttpRequestException) { }
         _account = null; _state = new(); _profileInput = "";
-        await JS.InvokeVoidAsync("whiteRoomStorage.clear", StorageKey);
+        await PracticeStorage.ClearAsync();
         _authMessage = "Signed out. Guest practice starts fresh on this device.";
     }
     private async Task ChangePassword()
     {
-        if (!await PostAccountAsync("api/account/change-password", new PasswordChangePayload(_currentPassword, _newPassword))) { _passwordMessage = _authMessage; _authMessage = ""; return; }
+        if (!await SendAccountRequestAsync(() => AccountApi.ChangePasswordAsync(new PasswordChangePayload(_currentPassword, _newPassword)))) { _passwordMessage = _authMessage; _authMessage = ""; return; }
         _passwordMessage = "Password changed."; _currentPassword = _newPassword = "";
     }
     private async Task RequestPasswordReset()
     {
+        if (!ValidateEmail()) return;
+        if (_authBusy) return;
+        _authBusy = true;
         try
         {
-            using var response = await Http.PostAsJsonAsync("api/account/forgot-password", new PasswordResetRequestPayload(_authEmail));
-            _authMessage = await ReadApiMessage(response);
-            if (response.IsSuccessStatusCode && _authMessage == "Request could not be completed.") _authMessage = "If an account matches that email, reset instructions have been sent.";
+            var result = await AccountApi.RequestPasswordResetAsync(new PasswordResetRequestPayload(_authEmail));
+            _authMessage = result.Message;
+            if (result.Succeeded && string.IsNullOrWhiteSpace(_authMessage)) _authMessage = "If an account matches that email, reset instructions have been sent.";
         }
         catch (HttpRequestException) { _authMessage = "The server is unavailable. Try again later."; }
+        finally { _authBusy = false; }
     }
     private async Task ResetPassword()
     {
-        if (!await PostAccountAsync("api/account/reset-password", new PasswordResetPayload(_authEmail, _resetToken, _authPassword))) return;
+        if (!ValidateEmail()) return;
+        if (_authPassword.Length < 12 || !_authPassword.Any(char.IsLetter) || !_authPassword.Any(char.IsDigit))
+        { _authMessage = "Use at least 12 characters, including a letter and a number."; return; }
+        if (!await SendAccountRequestAsync(() => AccountApi.ResetPasswordAsync(new PasswordResetPayload(_authEmail, _resetToken, _authPassword)))) return;
         _authMessage = "Password reset. You can now sign in."; _authMode = "login"; _authPassword = ""; _resetToken = "";
         Navigation.NavigateTo("/", replace: true);
     }
     private async Task SaveProfileOnServer()
     {
         if (_account is null) return;
-        try { using var response = await Http.PostAsJsonAsync("api/account/profile", new ProfilePayload(_state.Profile)); if (response.IsSuccessStatusCode) _account = _account with { DisplayName = _state.Profile }; }
+        try { var result = await AccountApi.UpdateProfileAsync(new ProfilePayload(_state.Profile)); if (result.Succeeded) _account = _account with { DisplayName = _state.Profile }; }
         catch (HttpRequestException) { _syncMessage = "Profile saved on this device; server sync is unavailable."; }
     }
     private async Task PersistSession(PracticeSession session)
     {
         if (_account is null) return;
-        try { using var response = await Http.PostAsJsonAsync("api/data/sessions", ToPayload(session)); if (!response.IsSuccessStatusCode) _syncMessage = "Some practice data has not synced yet."; }
+        try { if (!await PracticeApi.SaveSessionAsync(session)) _syncMessage = "Some practice data has not synced yet."; }
         catch (HttpRequestException) { _syncMessage = "Some practice data has not synced yet."; }
     }
     private async Task PersistHabit(ConditioningEntry habit)
     {
         if (_account is null) return;
-        try { using var response = await Http.PostAsJsonAsync("api/data/conditioning", ToPayload(habit)); if (!response.IsSuccessStatusCode) _syncMessage = "Some check-ins have not synced yet."; }
+        try { if (!await PracticeApi.SaveConditioningAsync(habit)) _syncMessage = "Some check-ins have not synced yet."; }
         catch (HttpRequestException) { _syncMessage = "Some check-ins have not synced yet."; }
     }
     private int? AverageScore() => _state.Sessions.Count == 0 ? null : (int)Math.Round(_state.Sessions.Average(x => x.Score));
@@ -357,12 +368,14 @@ else
         if (session.Events.Count > 0 || _account is null || !Guid.TryParse(session.Id, out var id)) return;
         try
         {
-            var events = await Http.GetFromJsonAsync<List<SessionEventPayload>>($"api/data/sessions/{id}/events");
-            session.Events = events?.Select(e => new SessionEvent { QuestionIndex = e.QuestionIndex, IsCorrect = e.IsCorrect, SelectedAnswer = e.SelectedAnswer, CorrectAnswer = e.CorrectAnswer, ElapsedSeconds = e.ElapsedSeconds, QuestionPrompt = e.QuestionPrompt, Options = e.Options, Explanation = e.Explanation, TimeTakenSeconds = e.TimeTakenSeconds, SelfReportedState = e.SelfReportedState }).ToList() ?? [];
+            session.Events = await PracticeApi.GetSessionEventsAsync(id);
             _selectedSession = session;
         }
         catch (HttpRequestException) { _syncMessage = "Could not load the session timeline."; }
     }
+    private Task HandleSessionKey(PracticeSession session, KeyboardEventArgs args)
+        => args.Key is "Enter" or " " ? SelectSession(session) : Task.CompletedTask;
+
     private int Streak()
     {
         var dates = _state.Sessions.Select(s => s.Date).Distinct().OrderDescending().ToList();
@@ -372,7 +385,7 @@ else
         return count;
     }
     private string ChallengeTitle() => _category switch { "Abstract" => "Pattern Recognition", "Psychology" => "Applied Psychology", _ => $"{_category} Practice" };
-    private string TimerText() => _secondsLeft is null ? (_active ? "UNTIMED" : "READY") : $"{_secondsLeft / 60:00}:{_secondsLeft % 60:00}";
+    private string TimerText() => _secondsLeft is null ? (_active ? "Untimed" : "Ready") : $"{_secondsLeft / 60:00}:{_secondsLeft % 60:00}";
     private void UpdateLevel()
     {
         var recent = _state.Sessions.Where(s => s.Category == _category).Take(3).ToList();
@@ -456,17 +469,27 @@ else
     private void UpdateMindfulness(ChangeEventArgs e) => _mindfulness = int.TryParse(e.Value?.ToString(), out var value) ? value : null;
     private async Task SaveHabit()
     {
+        if (_habitBusy) return;
+        _habitMessage = "";
         if (!DateOnly.TryParse(_habitDate, out var date)) { _habitMessage = "Choose a valid date."; return; }
-        _state.Habits.RemoveAll(h => h.Date == date);
-        _state.Habits.Insert(0, new ConditioningEntry { Date = date, SleepHours = _sleep, ActivityMinutes = _activity, MindfulnessMinutes = _mindfulness, Readiness = _readiness });
-        await SaveState();
-        await PersistHabit(_state.Habits[0]);
-        _habitMessage = "Your check-in has been saved on this device.";
-        _sleep = null; _activity = null; _mindfulness = null; _readiness = ""; _habitDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        if (_sleep is < 0 or > 24 || _activity is < 0 or > 1440 || _mindfulness is < 0 or > 1440)
+        { _habitMessage = "Enter sleep from 0–24 hours and activity values from 0–1,440 minutes."; return; }
+        _habitBusy = true;
+        _habitMessage = "Saving your check-in…";
+        try
+        {
+            _state.Habits.RemoveAll(h => h.Date == date);
+            _state.Habits.Insert(0, new ConditioningEntry { Date = date, SleepHours = _sleep, ActivityMinutes = _activity, MindfulnessMinutes = _mindfulness, Readiness = _readiness });
+            await SaveState();
+            await PersistHabit(_state.Habits[0]);
+            _habitMessage = "Your check-in has been saved on this device.";
+            _sleep = null; _activity = null; _mindfulness = null; _readiness = ""; _habitDate = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        }
+        finally { _habitBusy = false; }
     }
     private async Task SaveProfile() { _state.Profile = _profileInput.Trim(); await SaveState(); await SaveProfileOnServer(); }
     private async Task SaveComposure() { if (_state.Sessions.Count == 0) return; _state.Sessions[0].Composure = _composure; await SaveState(); await PersistSession(_state.Sessions[0]); }
-    private async Task SaveState() => await JS.InvokeVoidAsync("whiteRoomStorage.save", StorageKey, JsonSerializer.Serialize(_state, JsonOptions));
+    private async Task SaveState() => await PracticeStorage.SaveAsync(_state);
     private async Task ToggleCamera()
     {
         if (_cameraOn) { await StopCameraPreview(); _cameraMessage = "Camera preview is off."; return; }
@@ -479,22 +502,22 @@ else
     {
         if (_cameraOn) await ToggleCamera();
         if (_sessionCameraOn) { await JS.InvokeVoidAsync("whiteRoomCamera.stop", "session-camera"); _sessionCameraOn = false; }
-        if (_account is not null) { try { using var response = await Http.DeleteAsync("api/data"); } catch (HttpRequestException) { _syncMessage = "The server could not clear account history."; } }
+        if (_account is not null) { try { if (!await PracticeApi.ClearPracticeDataAsync()) _syncMessage = "The server could not clear account history."; } catch (HttpRequestException) { _syncMessage = "The server could not clear account history."; } }
         _state = new() { Profile = _account?.DisplayName ?? "" }; _profileInput = _state.Profile; _active = _sessionSaved = false;
-        await JS.InvokeVoidAsync("whiteRoomStorage.clear", StorageKey);
+        await PracticeStorage.ClearAsync();
     }
     private RenderFragment SessionTable(IEnumerable<PracticeSession> sessions) => builder =>
     {
         var items = sessions.ToList();
-        if (items.Count == 0) { builder.AddMarkupContent(0, "<table class=\"data-table\"><tbody><tr><td class=\"empty-row\">No sessions yet. Your first practice is ready when you are.</td></tr></tbody></table>"); return; }
+        if (items.Count == 0) { builder.AddMarkupContent(0, "<div class=\"empty-state\">No sessions yet. Your first practice is ready when you are.</div>"); return; }
         var seq = 0;
         builder.OpenElement(seq++, "table"); builder.AddAttribute(seq++, "class", "data-table");
-        builder.OpenElement(seq++, "thead"); builder.AddMarkupContent(seq++, "<tr><th>SESSION</th><th>CATEGORY</th><th>MODE</th><th>ACCURACY</th><th>SCORE</th><th>COMPOSURE</th></tr>"); builder.CloseElement();
+        builder.OpenElement(seq++, "thead"); builder.AddMarkupContent(seq++, "<tr><th scope='col'>Session</th><th scope='col'>Category</th><th scope='col'>Mode</th><th scope='col'>Accuracy</th><th scope='col'>Score</th><th scope='col'>Composure</th></tr>"); builder.CloseElement();
         builder.OpenElement(seq++, "tbody");
         void AddCell(string? text) { builder.OpenElement(seq++, "td"); builder.AddContent(seq++, text); builder.CloseElement(); }
         foreach (var s in items)
         {
-            builder.OpenElement(seq++, "tr"); builder.AddAttribute(seq++, "class", "table-row-clickable"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, () => SelectSession(s))); AddCell(s.Date.ToString("MMM d, yyyy")); AddCell(s.Category); AddCell(s.Mode); AddCell($"{s.Accuracy}%");
+            builder.OpenElement(seq++, "tr"); builder.AddAttribute(seq++, "class", "table-row-clickable"); builder.AddAttribute(seq++, "role", "button"); builder.AddAttribute(seq++, "tabindex", "0"); builder.AddAttribute(seq++, "aria-label", $"Open {s.Category} session from {s.Date:MMM d, yyyy}"); builder.AddAttribute(seq++, "aria-expanded", _selectedSession?.Id == s.Id ? "true" : "false"); builder.AddAttribute(seq++, "onclick", EventCallback.Factory.Create(this, () => SelectSession(s))); builder.AddAttribute(seq++, "onkeydown", EventCallback.Factory.Create<KeyboardEventArgs>(this, e => HandleSessionKey(s, e))); AddCell(s.Date.ToString("MMM d, yyyy")); AddCell(s.Category); AddCell(s.Mode); AddCell($"{s.Accuracy}%");
             builder.OpenElement(seq++, "td"); builder.OpenElement(seq++, "span"); builder.AddAttribute(seq++, "class", "score-pill"); builder.AddContent(seq++, s.Score); builder.CloseElement(); builder.CloseElement();
             AddCell(string.IsNullOrWhiteSpace(s.Composure) ? "—" : s.Composure); builder.CloseElement();
         }
@@ -503,7 +526,7 @@ else
     private RenderFragment HabitTable() => builder =>
     {
         if (_state.Habits.Count == 0) { builder.AddMarkupContent(0, "<p class=\"muted\">No check-ins yet. Add one if it feels useful.</p>"); return; }
-        var seq = 0; builder.OpenElement(seq++, "table"); builder.AddAttribute(seq++, "class", "data-table"); builder.AddMarkupContent(seq++, "<thead><tr><th>DATE</th><th>SLEEP</th><th>MOVEMENT</th><th>MINDFULNESS</th><th>READINESS</th></tr></thead>"); builder.OpenElement(seq++, "tbody");
+        var seq = 0; builder.OpenElement(seq++, "table"); builder.AddAttribute(seq++, "class", "data-table"); builder.AddMarkupContent(seq++, "<thead><tr><th scope='col'>Date</th><th scope='col'>Sleep</th><th scope='col'>Movement</th><th scope='col'>Mindfulness</th><th scope='col'>Readiness</th></tr></thead>"); builder.OpenElement(seq++, "tbody");
         void AddCell(string? text) { builder.OpenElement(seq++, "td"); builder.AddContent(seq++, text); builder.CloseElement(); }
         foreach (var h in _state.Habits.OrderByDescending(x => x.Date).Take(14))
         {
